@@ -12,7 +12,7 @@ def get(url):
     for k in range(8):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-            with urllib.request.urlopen(req, timeout=40) as r:
+            with urllib.request.urlopen(req, timeout=120) as r:
                 return r.read()
         except urllib.error.HTTPError as e:
             if e.code == 404:
@@ -76,6 +76,7 @@ def main():
         except Exception:
             pass
     days = data.get("days", {})
+    failed = set(data.get("failed_days", []))
     now = dt.datetime.now(dt.timezone.utc)
     today = now.date()
     d = START
@@ -83,29 +84,59 @@ def main():
     # re-fetch the last 3 stored days (they may have been partial), plus everything new
     if keys:
         d = max(START, dt.date.fromisoformat(keys[-1]) - dt.timedelta(days=3))
-    changed = 0
+    fetch = []
     while d <= today:
+        fetch.append(d)
+        d += dt.timedelta(days=1)
+    # days that failed on earlier runs are retried every run until they load,
+    # even after they fall out of the normal re-fetch window
+    for k in failed:
+        fd = dt.date.fromisoformat(k)
+        if START <= fd <= today and fd not in fetch:
+            fetch.append(fd)
+    fetch.sort()
+    changed = 0
+    for d in fetch:
         key = d.isoformat()
         if d.weekday() == 5:  # Saturday, market closed
-            d += dt.timedelta(days=1); continue
-        rows = None
-        if d < today:
-            rows = candles(d)
-            if rows is None:
-                rows = from_ticks(d, 23)
-        else:
-            rows = from_ticks(d, now.hour)
+            failed.discard(key)
+            continue
+        try:
+            rows = None
+            if d < today:
+                rows = candles(d)
+                if rows is None:
+                    rows = from_ticks(d, 23)
+            else:
+                rows = from_ticks(d, now.hour)
+        except Exception as e:
+            print("::warning::%s fetch failed: %s" % (key, e), flush=True)
+            failed.add(key)
+            continue
         time.sleep(0.5)
         if rows:
             if days.get(key) != rows:
                 days[key] = rows; changed += 1
+            failed.discard(key)
             print(key, len(rows), flush=True)
             if os.environ.get("SAVE_EACH"):
                 data["days"] = days
                 json.dump(data, open(OUT, "w"), separators=(",", ":"))
-        d += dt.timedelta(days=1)
+        else:
+            # source returned nothing for this day (holiday or source gap):
+            # keep it marked incomplete so later runs retry it
+            print("::warning::%s has no data from source yet" % key, flush=True)
+            if d.weekday() != 6:
+                failed.add(key)
     for k in sorted(days)[:-KEEP_DAYS]:
         del days[k]
+    cutoff = (today - dt.timedelta(days=KEEP_DAYS)).isoformat()
+    failed = {k for k in failed if k >= cutoff}
+    if failed:
+        data["failed_days"] = sorted(failed)
+        print("::warning::incomplete days: %s (will retry next run)" % ", ".join(sorted(failed)), flush=True)
+    else:
+        data.pop("failed_days", None)
     data["days"] = days
     data["updated"] = now.strftime("%Y-%m-%dT%H:%M:%SZ")
     data["note"] = "Public XAUUSD 1m BID candles from Dukascopy. [time, open, high, low, close]"
