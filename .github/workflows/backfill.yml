@@ -29,8 +29,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Configure git
+        run: |
+          git config user.name "gold-data-bot"
+          git config user.email "gold-data-bot@users.noreply.github.com"
       - name: Fetch days
-        run: python scripts/backfill_days.py "${{ inputs.instrument }}" "${{ inputs.scale }}" "${{ inputs.start }}" "${{ inputs.end }}"
+        run: python scripts/backfill_days.py "${{ inputs.instrument }}" "${{ inputs.scale }}" "${{ inputs.start }}" "${{ inputs.end }}" --commit
       - name: Commit
         run: |
           git config user.name "gold-data-bot"
