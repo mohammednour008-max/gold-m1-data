@@ -61,25 +61,35 @@ def main():
     for key, (inst, scale) in SYMS.items():
         rows = [r for r in out.get(key, []) if r[0] >= cutoff]
         have = {r[0] for r in rows}
-        last = max(have) if have else 0
+        # which calendar days already have candles in the file
+        days_have = {dt.datetime.utcfromtimestamp(t).strftime("%Y-%m-%d") for t in have}
         got = 0
-        for back in range(0, 4):
+        tries = 0
+        # backfill any weekday in the kept window that is still empty, newest first,
+        # then always refresh the last few days for the newest candle
+        for back in range(0, KEEP_DAYS + 1):
             d = today - dt.timedelta(days=back)
             if d.weekday() == 5:      # Saturday: market closed
                 continue
+            key_day = d.strftime("%Y-%m-%d")
+            if key_day in days_have and back > 2:
+                continue
+            if tries >= 24:
+                break
+            tries += 1
             day = candles(inst, scale, d)
+            time.sleep(0.5)
             if not day:
                 continue
-            new = [r for r in day if r[0] > last and r[0] not in have]
+            new = [r for r in day if r[0] not in have]
             if new:
                 rows.extend(new)
                 have.update(r[0] for r in new)
-                last = max(last, new[-1][0])
+                days_have.add(key_day)
                 got += len(new)
-            time.sleep(0.5)
         rows.sort(key=lambda r: r[0])
         out[key] = rows
-        print(key, "rows", len(rows), "new", got,
+        print(key, "rows", len(rows), "new", got, "requests", tries,
               "last", dt.datetime.utcfromtimestamp(rows[-1][0]).isoformat() if rows else "-")
     json.dump(out, open(OUT, "w"), separators=(",", ":"))
 
