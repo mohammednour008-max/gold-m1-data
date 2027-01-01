@@ -1,0 +1,40 @@
+name: backfill-symbol-days
+on:
+  workflow_dispatch:
+    inputs:
+      instrument:
+        description: "Dukascopy instrument (EURUSD or USATECHIDXUSD)"
+        required: true
+        default: "EURUSD"
+      scale:
+        description: "Price scale (1e5 for EURUSD, 1e3 for USATECHIDXUSD)"
+        required: true
+        default: "1e5"
+      start:
+        description: "Start date YYYY-MM-DD"
+        required: true
+        default: "2021-01-01"
+      end:
+        description: "End date YYYY-MM-DD"
+        required: true
+        default: "2021-12-31"
+permissions:
+  contents: write
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Fetch days
+        run: python scripts/backfill_days.py "${{ inputs.instrument }}" "${{ inputs.scale }}" "${{ inputs.start }}" "${{ inputs.end }}"
+      - name: Commit
+        run: |
+          git config user.name "gold-data-bot"
+          git config user.email "gold-data-bot@users.noreply.github.com"
+          git add data
+          git diff --cached --quiet || git commit -m "backfill ${{ inputs.instrument }} ${{ inputs.start }}..${{ inputs.end }}"
+          git push
