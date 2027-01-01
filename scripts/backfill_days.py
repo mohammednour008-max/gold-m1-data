@@ -15,18 +15,18 @@ outdir = os.path.join("data", inst)
 os.makedirs(outdir, exist_ok=True)
 
 
-def get(url, tries=4):
+def get(url, tries=2):
     for k in range(tries):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-            with urllib.request.urlopen(req, timeout=60) as r:
+            with urllib.request.urlopen(req, timeout=20) as r:
                 return r.read()
         except urllib.error.HTTPError as e:
             if e.code == 404:
                 return None
-            time.sleep(3 + 4 * k)
+            time.sleep(2 + 3 * k)
         except Exception:
-            time.sleep(3 + 4 * k)
+            time.sleep(2 + 3 * k)
     return None
 
 
@@ -78,5 +78,7 @@ while d <= end:
     with open(path, "w") as f:
         json.dump(rows, f, separators=(",", ":"))
     print("wrote", path, len(rows), flush=True)
+    if "--commit" in sys.argv:
+        os.system('git add "%s" && git -c user.name=gold-data-bot -c user.email=gold-data-bot@users.noreply.github.com commit -q -m "backfill %s %s" || true && git push -q || true' % (path, inst, month))
     d = m_end + dt.timedelta(days=1)
 print("total rows", total)
