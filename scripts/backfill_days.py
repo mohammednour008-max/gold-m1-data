@@ -60,24 +60,33 @@ total = 0
 while d <= end:
     month = d.strftime("%Y-%m")
     path = os.path.join(outdir, month + ".json")
-    if os.path.exists(path) and not force:
-        d = (dt.date(d.year + (d.month == 12), (d.month % 12) + 1, 1))
-        continue
     rows = []
+    if os.path.exists(path) and not force:
+        rows = json.load(open(path))
+    have_days = {dt.datetime.utcfromtimestamp(r[0]).strftime("%Y-%m-%d") for r in rows}
+    before = len(rows)
     m_end = min(end, dt.date(d.year + (d.month == 12), (d.month % 12) + 1, 1) - dt.timedelta(days=1))
     cur = d
+    fetched = 0
     while cur <= m_end:
-        if cur.weekday() != 5:
+        key_day = cur.strftime("%Y-%m-%d")
+        # Sunday opens a few hours of the week; Saturday has no market. Retry a day
+        # only when it has no candles at all, so gaps inside a month get filled too.
+        if cur.weekday() != 5 and key_day not in have_days:
             got = day_rows(cur)
-            rows.extend(got)
-            total += len(got)
+            if got:
+                rows.extend(got)
+                have_days.add(key_day)
+                total += len(got)
+                fetched += 1
             print(cur.isoformat(), len(got), flush=True)
             time.sleep(0.6)
         cur += dt.timedelta(days=1)
-    rows.sort(key=lambda r: r[0])
-    with open(path, "w") as f:
-        json.dump(rows, f, separators=(",", ":"))
-    print("wrote", path, len(rows), flush=True)
+    if fetched or not os.path.exists(path):
+        rows.sort(key=lambda r: r[0])
+        with open(path, "w") as f:
+            json.dump(rows, f, separators=(",", ":"))
+        print("wrote", path, len(rows), "(+%d days, +%d rows)" % (fetched, len(rows) - before), flush=True)
     if "--commit" in sys.argv:
         os.system('git add "%s" && git -c user.name=gold-data-bot -c user.email=gold-data-bot@users.noreply.github.com commit -q -m "backfill %s %s" || true && (git pull --rebase --autostash -q origin main; git push -q) || true' % (path, inst, month))
     d = m_end + dt.timedelta(days=1)
