@@ -79,6 +79,6 @@ while d <= end:
         json.dump(rows, f, separators=(",", ":"))
     print("wrote", path, len(rows), flush=True)
     if "--commit" in sys.argv:
-        os.system('git add "%s" && git -c user.name=gold-data-bot -c user.email=gold-data-bot@users.noreply.github.com commit -q -m "backfill %s %s" || true && git push -q || true' % (path, inst, month))
+        os.system('git add "%s" && git -c user.name=gold-data-bot -c user.email=gold-data-bot@users.noreply.github.com commit -q -m "backfill %s %s" || true && (git pull --rebase --autostash -q origin main; git push -q) || true' % (path, inst, month))
     d = m_end + dt.timedelta(days=1)
 print("total rows", total)
