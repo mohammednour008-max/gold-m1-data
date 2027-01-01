@@ -8,7 +8,7 @@ import json, lzma, struct, sys, time, datetime as dt, urllib.request, urllib.err
 
 SYMS = {"eurusd": ("EURUSD", 100000.0), "nsxusd": ("USATECHIDXUSD", 1000.0)}
 OUT = "symrecent.json"
-KEEP_DAYS = 40
+KEEP_DAYS = 60
 
 
 def get(url):
