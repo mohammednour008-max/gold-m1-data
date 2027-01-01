@@ -15,7 +15,7 @@ outdir = os.path.join("data", inst)
 os.makedirs(outdir, exist_ok=True)
 
 
-def get(url, tries=2):
+def get(url, tries=4):
     for k in range(tries):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
@@ -24,9 +24,9 @@ def get(url, tries=2):
         except urllib.error.HTTPError as e:
             if e.code == 404:
                 return None
-            time.sleep(2 + 3 * k)
+            time.sleep(2 + 4 * k)
         except Exception:
-            time.sleep(2 + 3 * k)
+            time.sleep(2 + 4 * k)
     return None
 
 
@@ -74,6 +74,7 @@ while d <= end:
         # only when it has no candles at all, so gaps inside a month get filled too.
         if cur.weekday() != 5 and key_day not in have_days:
             got = day_rows(cur)
+            time.sleep(0.2)
             if got:
                 rows.extend(got)
                 have_days.add(key_day)
